@@ -413,8 +413,6 @@
       var rotation = Math.PI / 10 * fetti.wobble;
       var scaleX = Math.abs(x2 - x1) * 0.1;
       var scaleY = Math.abs(y2 - y1) * 0.1;
-      var width = fetti.shape.bitmap.width * fetti.scalar;
-      var height = fetti.shape.bitmap.height * fetti.scalar;
 
       var matrix = new DOMMatrix([
         Math.cos(rotation) * scaleX,
@@ -428,18 +426,15 @@
       // apply the transform matrix from the confetti shape
       matrix.multiplySelf(new DOMMatrix(fetti.shape.matrix));
 
-      var pattern = context.createPattern(bitmapMapper.transform(fetti.shape.bitmap), 'no-repeat');
-      pattern.setTransform(matrix);
-
+      // Draw the bitmap directly with the transform applied to the context.
+      // Filling a rect with a transformed 'no-repeat' pattern paints the area
+      // outside the image opaque white in Safari when the transform contains
+      // a rotation and the rect is not centred on the image (#263).
+      context.save();
       context.globalAlpha = (1 - progress);
-      context.fillStyle = pattern;
-      context.fillRect(
-        fetti.x - (width / 2),
-        fetti.y - (height / 2),
-        width,
-        height
-      );
-      context.globalAlpha = 1;
+      context.transform(matrix.a, matrix.b, matrix.c, matrix.d, matrix.e, matrix.f);
+      context.drawImage(bitmapMapper.transform(fetti.shape.bitmap), 0, 0);
+      context.restore();
     } else if (fetti.shape === 'circle') {
       context.ellipse ?
         context.ellipse(fetti.x, fetti.y, Math.abs(x2 - x1) * fetti.ovalScalar, Math.abs(y2 - y1) * fetti.ovalScalar, Math.PI / 10 * fetti.wobble, 0, 2 * Math.PI) :
