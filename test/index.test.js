@@ -816,6 +816,35 @@ test('[text] shoots confetti of an emoji shape', async t => {
   t.is(t.context.image.hash(), 'cPpcSrcCjdC');
 });
 
+test('[text] draws bitmap shapes with drawImage instead of a transformed pattern', async t => {
+  const page = t.context.page = await fixturePage();
+
+  // Safari paints the area outside the image white when a rect is filled with
+  // a rotated 'no-repeat' pattern (#263), so bitmap shapes must not use patterns
+  const calls = await page.evaluate(`
+    var calls = { createPattern: 0, drawImage: 0 };
+    var proto = CanvasRenderingContext2D.prototype;
+    var createPattern = proto.createPattern;
+    var drawImage = proto.drawImage;
+    proto.createPattern = function () { calls.createPattern += 1; return createPattern.apply(this, arguments); };
+    proto.drawImage = function () { calls.drawImage += 1; return drawImage.apply(this, arguments); };
+
+    var canvas = document.createElement('canvas');
+    document.body.appendChild(canvas);
+    // draw on the main thread so the prototype spies see the calls
+    var instance = confetti.create(canvas, { resize: true, useWorker: false });
+
+    instance({
+      particleCount: 20,
+      ticks: 20,
+      shapes: [confetti.shapeFromText({ text: '🎉', scalar: 2 })]
+    }).then(function () { return calls; });
+  `);
+
+  t.is(calls.createPattern, 0);
+  t.true(calls.drawImage > 0);
+});
+
 /*
  * Custom canvas
  */
