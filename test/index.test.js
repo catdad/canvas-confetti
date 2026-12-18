@@ -305,6 +305,27 @@ test.afterEach.always(async t => {
  * Image-based tests
  */
 
+test('respects reduced motion changes after creation', async t => {
+  const page = t.context.page = await fixturePage();
+
+  await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'no-preference' }]);
+  await page.evaluate(`
+    window.fire = window.confetti.create(null, { disableForReducedMotion: true });
+  `);
+
+  const fires = () => page.evaluate(`(() => {
+    window.fire({ ticks: 10 });
+    const visible = !!document.querySelector('canvas');
+    window.fire.reset();
+    return visible;
+  })()`);
+
+  await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
+  t.false(await fires());
+  await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'no-preference' }]);
+  t.true(await fires());
+});
+
 test('shoots default confetti', async t => {
   const page = t.context.page = await fixturePage();
 

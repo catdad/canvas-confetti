@@ -552,7 +552,7 @@
     var worker = shouldUseWorker ? getWorker() : null;
     var resizer = isLibCanvas ? setCanvasWindowSize : setCanvasRectSize;
     var initialized = (canvas && worker) ? !!canvas.__confetti_initialized : false;
-    var preferLessMotion = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion)').matches;
+    var reducedMotion = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion)');
     var animationObj;
 
     function fireLocal(options, size, done) {
@@ -611,7 +611,7 @@
       var disableForReducedMotion = globalDisableForReducedMotion || prop(options, 'disableForReducedMotion', Boolean);
       var zIndex = prop(options, 'zIndex', Number);
 
-      if (disableForReducedMotion && preferLessMotion) {
+      if (disableForReducedMotion && reducedMotion && reducedMotion.matches) {
         return promise(function (resolve) {
           resolve();
         });
