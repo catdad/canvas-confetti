@@ -247,3 +247,11 @@ var end = Date.now() + duration;
   }
 }());
 ```
+
+## Browser test coverage
+
+Run `CONFETTI_COVERAGE=1 npm test` to collect JavaScript coverage with Puppeteer.
+After the tests finish, open `coverage/browser.json` to see the number of executed
+source characters, total characters and percentage for each tested bundle.
+Each character counts once, even when several tests exercise it. The report covers
+scripts running in the page. It excludes worker code and the Node.js tests.
