@@ -10,6 +10,8 @@ import root from 'rootrequire';
 import jimp from 'jimp';
 
 const PORT = 9999;
+const collectCoverage = process.env.CONFETTI_COVERAGE === '1';
+const coverage = new Map();
 const width = 500;
 const height = 500;
 
@@ -87,6 +89,9 @@ const testPage = async () => {
 
 const fixturePage = async (urlPath = 'fixtures/page.html') => {
   const page = await testPage();
+  if (collectCoverage) {
+    await page.coverage.startJSCoverage();
+  }
   await page.goto(`http://localhost:${PORT}/${urlPath}`);
 
   return page;
@@ -250,6 +255,21 @@ const emptyImg = function (width, height) {
   });
 };
 
+const recordCoverage = async (page) => {
+  const entries = await page.coverage.stopJSCoverage();
+  entries.forEach(({ url, text, ranges }) => {
+    const file = url.replace(`http://localhost:${PORT}/`, '');
+    if (!/^(dist|temp)\/confetti\..*js$/.test(file)) {
+      return;
+    }
+
+    // Each test opens a fresh page. Count overlapping ranges only once.
+    const covered = coverage.get(file) || new Uint8Array(text.length);
+    ranges.forEach(({ start, end }) => covered.fill(1, start, end));
+    coverage.set(file, covered);
+  });
+};
+
 test.before(async () => {
   await mkdir('./shots');
   await testServer();
@@ -264,6 +284,18 @@ test.after(async () => {
   await new Promise(resolve => {
     server.close(() => resolve());
   });
+
+  if (collectCoverage) {
+    const report = {};
+    coverage.forEach((offsets, file) => {
+      const used = offsets.reduce((sum, value) => sum + value, 0);
+      const total = offsets.length;
+      report[file] = { used, total, percent: 100 * used / total };
+    });
+    const directory = path.join(root, 'coverage');
+    await mkdir(directory);
+    await promisify(fs.writeFile)(path.join(directory, 'browser.json'), JSON.stringify(report, null, 2));
+  }
 });
 
 // hack to get the status of a test, until AVA implements this
@@ -278,7 +310,13 @@ test.afterEach((t) => {
 
 test.afterEach.always(async t => {
   if (t.context.page) {
-    await t.context.page.close();
+    try {
+      if (collectCoverage) {
+        await recordCoverage(t.context.page);
+      }
+    } finally {
+      await t.context.page.close();
+    }
   }
 
   if (t.context.passing && !process.env['CONFETTI_SHOW']) {
