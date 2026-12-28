@@ -94,7 +94,7 @@
             lastFrameTime = time;
             delete frames[id];
 
-            cb();
+            cb(time);
           } else {
             frames[id] = requestAnimationFrame(onFrame);
           }
@@ -109,7 +109,7 @@
       };
     } else {
       frame = function (cb) {
-        return setTimeout(cb, TIME);
+        return setTimeout(function () { cb(Date.now()); }, TIME);
       };
       cancel = function (timer) {
         return clearTimeout(timer);
@@ -230,6 +230,7 @@
     gravity: 1,
     drift: 0,
     ticks: 200,
+    useElapsedTime: false,
     x: 0.5,
     y: 0.5,
     shapes: ['square', 'circle'],
@@ -350,6 +351,8 @@
       shape: opts.shape,
       tick: 0,
       totalTicks: opts.ticks,
+      useElapsedTime: opts.useElapsedTime,
+      startTime: null,
       decay: opts.decay,
       drift: opts.drift,
       random: Math.random() + 2,
@@ -364,10 +367,31 @@
     };
   }
 
-  function updateFetti(context, fetti) {
-    fetti.x += Math.cos(fetti.angle2D) * fetti.velocity + fetti.drift;
-    fetti.y += Math.sin(fetti.angle2D) * fetti.velocity + fetti.gravity;
-    fetti.velocity *= fetti.decay;
+  function updateFetti(context, fetti, time) {
+    var steps = 1;
+
+    if (fetti.useElapsedTime) {
+      // Each new burst starts on its own first frame, even on a shared canvas.
+      if (fetti.startTime === null) {
+        fetti.startTime = time;
+      }
+
+      var target = 1 + Math.round((time - fetti.startTime) * 60 / 1000);
+      if (target > Math.ceil(fetti.totalTicks)) {
+        return false;
+      }
+      steps = Math.max(0, target - fetti.tick);
+    }
+
+    // Sum the skipped velocity terms without looping after a long pause.
+    var decay = steps === 1 ? fetti.decay : Math.pow(fetti.decay, steps);
+    var distance = fetti.velocity;
+    if (steps !== 1) {
+      distance *= fetti.decay === 1 ? steps : (1 - decay) / (1 - fetti.decay);
+    }
+    fetti.x += Math.cos(fetti.angle2D) * distance + fetti.drift * steps;
+    fetti.y += Math.sin(fetti.angle2D) * distance + fetti.gravity * steps;
+    fetti.velocity *= decay;
 
     if (fetti.flat) {
       fetti.wobble = 0;
@@ -378,17 +402,20 @@
       fetti.tiltCos = 0;
       fetti.random = 1;
     } else {
-      fetti.wobble += fetti.wobbleSpeed;
+      fetti.wobble += fetti.wobbleSpeed * steps;
       fetti.wobbleX = fetti.x + ((10 * fetti.scalar) * Math.cos(fetti.wobble));
       fetti.wobbleY = fetti.y + ((10 * fetti.scalar) * Math.sin(fetti.wobble));
 
-      fetti.tiltAngle += 0.1;
+      fetti.tiltAngle += 0.1 * steps;
       fetti.tiltSin = Math.sin(fetti.tiltAngle);
       fetti.tiltCos = Math.cos(fetti.tiltAngle);
-      fetti.random = Math.random() + 2;
+      if (steps) {
+        fetti.random = Math.random() + 2;
+      }
     }
 
-    var progress = (fetti.tick++) / fetti.totalTicks;
+    fetti.tick += steps;
+    var progress = (fetti.tick - 1) / fetti.totalTicks;
 
     var x1 = fetti.x + (fetti.random * fetti.tiltCos);
     var y1 = fetti.y + (fetti.random * fetti.tiltSin);
@@ -494,7 +521,7 @@
         resolve();
       }
 
-      function update() {
+      function update(time) {
         if (isWorker && !(size.width === workerSize.width && size.height === workerSize.height)) {
           size.width = canvas.width = workerSize.width;
           size.height = canvas.height = workerSize.height;
@@ -509,7 +536,7 @@
         context.clearRect(0, 0, size.width, size.height);
 
         animatingFettis = animatingFettis.filter(function (fetti) {
-          return updateFetti(context, fetti);
+          return updateFetti(context, fetti, time);
         });
 
         if (animatingFettis.length) {
@@ -565,6 +592,7 @@
       var drift = prop(options, 'drift', Number);
       var colors = prop(options, 'colors', colorsToRgb);
       var ticks = prop(options, 'ticks', Number);
+      var useElapsedTime = prop(options, 'useElapsedTime', Boolean);
       var shapes = prop(options, 'shapes');
       var scalar = prop(options, 'scalar');
       var flat = !!prop(options, 'flat');
@@ -587,6 +615,7 @@
             color: colors[temp % colors.length],
             shape: shapes[randomInt(0, shapes.length)],
             ticks: ticks,
+            useElapsedTime: useElapsedTime,
             decay: decay,
             gravity: gravity,
             drift: drift,
